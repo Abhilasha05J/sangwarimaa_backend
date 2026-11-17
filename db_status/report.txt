@@ -1,5 +1,5 @@
 === Server ===
-PostgreSQL 18.6 (4e5fd08) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+PostgreSQL 18.7 (a21afb5) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
 extensions: ['plpgsql', 'uuid-ossp', 'pgcrypto', 'pg_trgm']  (pg_trgm present: True)
 
 === All tables (row counts) ===
@@ -8,7 +8,8 @@ extensions: ['plpgsql', 'uuid-ossp', 'pgcrypto', 'pg_trgm']  (pg_trgm present: T
   anc_visits                          9
   appointments                        0
   audit_logs                          0
-  beneficiaries                       9
+  beneficiaries                       12
+  beneficiary_backup_ashas            1
   bpcr_answers                        10
   bpcr_assessments                    0
   bpcr_blood_donors                   2
@@ -19,17 +20,17 @@ extensions: ['plpgsql', 'uuid-ossp', 'pgcrypto', 'pg_trgm']  (pg_trgm present: T
   field_workers                       1
   health_facilities                   202
   health_workers                      140
-  immunizations                       21
-  maternal_nutrition                  7
+  immunizations                       27
+  maternal_nutrition                  9
   medicine_intake_logs                2
-  medicine_trackers                   14
+  medicine_trackers                   18
   mitanin_directory                   907
-  otp_tokens                          50
-  pregnancy_registrations             7
+  otp_tokens                          52
+  pregnancy_registrations             9
   reminders                           0
-  ultrasound_scans                    28
-  users                               15
-  villages                            189
+  ultrasound_scans                    36
+  users                               18
+  villages                            191
 
 === health_facilities ===
   columns: ['id', 'name', 'facility_type', 'district', 'sub_district', 'block', 'rural_urban', 'is_fru', 'is_24x7', 'has_labour_room', 'has_blood_bank', 'is_functional', 'phone', 'anc_registrations', 'category', 'latitude', 'longitude', 'remarks', 'last_updated', 'created_at', 'parent_facility_id', 'geo_lat', 'geo_lng', 'geo_source', 'name_hi', 'name_en']
@@ -70,26 +71,26 @@ extensions: ['plpgsql', 'uuid-ossp', 'pgcrypto', 'pg_trgm']  (pg_trgm present: T
 
 === villages ===
   columns: ['id', 'name', 'code', 'block', 'district', 'shc_id', 'match_status', 'source', 'created_at', 'updated_at', 'geo_lat', 'geo_lng', 'geo_source', 'name_hi', 'name_en']
-  total: 189
+  total: 191
   by block:
-    'Abhanpur'                                    108
-    'Dharsiwa'                                    81
+    'Abhanpur'                                    111
+    'Dharsiwa'                                    80
   by district:
-    'Raipur'                                      189
+    'Raipur'                                      191
   by match_status:
-    'exact'                                       156
+    'exact'                                       158
     'likely'                                      31
     'unresolved'                                  2
-  shc_id is NULL: 2
-  code is NULL: 95
+  shc_id is NULL: 0
+  code is NULL: 98
   duplicate codes: 0
   villages per SHC (top 10):
-    'SHC Kukera'                                  5
-    'SHC Devri RPR'                               5
-    'SHC Pacheda Raipur'                          5
-    'SHC Sondara'                                 5
-    'SHC Belar'                                   5
+    'SHC Pacheda Raipur'                          6
     'SHC Kathiya'                                 5
+    'SHC Devri RPR'                               5
+    'SHC Sondara'                                 5
+    'SHC Kukera'                                  5
+    'SHC Belar'                                   5
     'SHC Chandi'                                  4
     'SHC Khola'                                   4
     'SHC Tamasivni'                               4
@@ -116,14 +117,14 @@ extensions: ['plpgsql', 'uuid-ossp', 'pgcrypto', 'pg_trgm']  (pg_trgm present: T
   user_id is NULL: 0
 
 === users (counts only) ===
-  total: 15
+  total: 18
   by role:
-    'pregnant_woman'                              13
+    'pregnant_woman'                              16
     'super_admin'                                 1
     'asha'                                        1
 
 === beneficiaries (counts only) ===
-  table: beneficiaries, total: 9
+  table: beneficiaries, total: 12
   asha_id populated: 1
   anm_id populated: 0
-  village_id populated: 6
+  village_id populated: 9

@@ -1,4 +1,3 @@
-# #!/usr/bin/env python3
 # """
 # Sangwari Maa - seed bilingual names, PHC/CHC links, villages and the Mitanin (ASHA) directory.
 
@@ -8,10 +7,10 @@
 #     export DATABASE_URL="postgresql://user:pass@host:5432/db?sslmode=require"
 
 #     # dry run (default): does everything in one transaction, prints counts, ROLLS BACK
-#     python seed_asha.py --mitanin Mitanin list of Raipur District.xlsx
+#     python seed_asha.py --mitanin Mitanin_list_of_Raipur_District.xlsx
 
 #     # real run
-#     python seed_asha.py --mitanin Mitanin list of Raipur District.xlsx --apply
+#     python seed_asha.py --mitanin Mitanin_list_of_Raipur_District.xlsx --apply
 
 # Safe to re-run: every step is an upsert. Nothing is deleted. No users / field_workers are created.
 # Reports are written to ./seed_reports/.
@@ -28,8 +27,7 @@
 # import psycopg2
 # import psycopg2.extras
 
-# # BLOCK_DB = {"Abhanpur": "ABHANPUR", "Dharsiwa": "DHARSEEVA"}  # villages.block spelling
-# BLOCK_DB = {"Abhanpur": "Abhanpur", "Dharsiwa": "Dharsiwa"}
+# BLOCK_DB = {"Abhanpur": "Abhanpur", "Dharsiwa": "Dharsiwa"}  # villages.block spelling (used only if the table has no villages yet)
 # SHC_PREFIX = re.compile(r"^.*?(?:केन्द्र|केंद्र)\s*")
 
 
@@ -114,7 +112,7 @@
 # # ───────────────────────────── main ─────────────────────────────
 # def main():
 #     ap = argparse.ArgumentParser()
-#     ap.add_argument("--mitanin", required=True, help="Mitanin list of Raipur District.xlsx")
+#     ap.add_argument("--mitanin", required=True, help="Mitanin_list_of_Raipur_District.xlsx")
 #     ap.add_argument("--villages", default="Villages_Final_for_Seed.xlsx")
 #     ap.add_argument("--data-dir", default="seed_data")
 #     ap.add_argument("--report-dir", default="seed_reports")
@@ -144,6 +142,13 @@
 #     cur.execute("select to_regclass('public.mitanin_directory')")
 #     if cur.fetchone()[0] is None:
 #         sys.exit("Run 001_asha_directory.sql first (mitanin_directory missing)")
+
+#     # villages.block may be 'ABHANPUR'/'DHARSEEVA' or 'Abhanpur'/'Dharsiwa': use whatever the table already holds
+#     cur.execute("select distinct block from villages where block is not null")
+#     _actual = {b.lower()[:5]: b for (b,) in cur.fetchall()}
+
+#     def vb(block: str) -> str:
+#         return _actual.get(block.lower()[:5], BLOCK_DB[block])
 
 #     try:
 #         # ── 1. facility names ─────────────────────────────────────────────
@@ -179,7 +184,7 @@
 #                 )
 #                 upd += cur.rowcount
 #             else:
-#                 block = BLOCK_DB[r.block]
+#                 block = vb(r.block)
 #                 cur.execute(
 #                     "select id from villages where source='mitanin_list' and block=%s and shc_id is not distinct from %s::uuid "
 #                     "and name_hi is not distinct from %s and name_en is not distinct from %s",
@@ -204,6 +209,17 @@
 #             for key in {norm_hi(nh), strip_suffix(norm_hi(nh))}:
 #                 vmap.setdefault((blk, key), []).append((vid, sid))
 
+#         try:  # optional: Hindi spellings used in the Mitanin list that differ from the village names
+#             al = pd.read_excel(a.villages, sheet_name="Mitanin_aliases", dtype=str, keep_default_na=False)
+#         except ValueError:
+#             al = pd.DataFrame(columns=["block", "mitanin_hindi", "village_id"])
+#         cur.execute("select id::text, shc_id::text from villages")
+#         shc_of = dict(cur.fetchall())
+#         for r in al.itertuples():
+#             for key in {norm_hi(r.mitanin_hindi), strip_suffix(norm_hi(r.mitanin_hindi))}:
+#                 vmap.setdefault((vb(r.block), key), []).append((r.village_id, shc_of.get(r.village_id)))
+#         log(f"    aliases loaded: {len(al)}")
+
 #         out = []
 #         for r in mit.itertuples():
 #             shc_txt, vil_txt = sv(r.shc), sv(r.village)
@@ -217,7 +233,7 @@
 #                 note.append("no SHC in client list")
 #             if vil_txt and vil_txt != "-":
 #                 key = norm_hi(vil_txt)
-#                 cands = vmap.get((BLOCK_DB[r.block], key)) or vmap.get((BLOCK_DB[r.block], strip_suffix(key))) or []
+#                 cands = vmap.get((vb(r.block), key)) or vmap.get((vb(r.block), strip_suffix(key))) or []
 #                 same = [c for c in cands if shc_id and c[1] == shc_id]
 #                 if len({c[0] for c in same}) == 1:
 #                     village_id = same[0][0]
@@ -483,14 +499,17 @@ def main():
                 upd += cur.rowcount
             else:
                 block = vb(r.block)
+                # same village from an earlier run? (match on either name, so editing a name never creates a duplicate)
                 cur.execute(
                     "select id from villages where source='mitanin_list' and block=%s and shc_id is not distinct from %s::uuid "
-                    "and name_hi is not distinct from %s and name_en is not distinct from %s",
-                    (block, fid, hi, en),
+                    "and ((%s::text is not null and name_hi = %s) or (%s::text is not null and name_en = %s)) limit 1",
+                    (block, fid, hi, hi, en, en),
                 )
                 hit = cur.fetchone()
                 if hit:
-                    continue  # already inserted by an earlier run
+                    cur.execute("update villages set name_hi=%s, name_en=%s, updated_at=now() where id=%s", (hi, en, hit[0]))
+                    upd += cur.rowcount
+                    continue
                 cur.execute(
                     "insert into villages (id, name, code, block, district, shc_id, match_status, source, created_at, updated_at, name_hi, name_en) "
                     "values (%s, %s, null, %s, 'Raipur', %s::uuid, 'exact', 'mitanin_list', now(), now(), %s, %s)",
@@ -498,6 +517,26 @@ def main():
                 )
                 ins += 1
         log(f"[3] villages updated: {upd}, inserted: {ins}")
+
+        # villages the client asked us to remove (kept if any woman is registered there)
+        try:
+            dele = pd.read_excel(a.villages, sheet_name="Villages_to_delete", dtype=str, keep_default_na=False)
+        except ValueError:
+            dele = pd.DataFrame(columns=["village_id", "name_en"])
+        deleted = 0
+        for r in dele.itertuples():
+            cur.execute("select count(*) from beneficiaries where village_id = %s", (r.village_id,))
+            if cur.fetchone()[0]:
+                log(f"    NOT deleted (women are registered there): {r.name_en}")
+                continue
+            cur.execute("savepoint del_v")
+            try:
+                cur.execute("delete from villages where id = %s", (r.village_id,))
+                deleted += cur.rowcount
+            except psycopg2.errors.ForeignKeyViolation:
+                cur.execute("rollback to savepoint del_v")
+                log(f"    NOT deleted (still referenced elsewhere): {r.name_en}")
+        log(f"[3b] villages deleted: {deleted}")
 
         # ── 4. Mitanin directory ──────────────────────────────────────────
         shc_lookup = {(r.block, norm_hi(r.shc_hindi)): r.facility_id for r in shc_hi.itertuples()}
@@ -507,46 +546,80 @@ def main():
             for key in {norm_hi(nh), strip_suffix(norm_hi(nh))}:
                 vmap.setdefault((blk, key), []).append((vid, sid))
 
-        try:  # optional: Hindi spellings used in the Mitanin list that differ from the village names
+        try:  # optional: Hindi spellings in the Mitanin list that differ from the village names
             al = pd.read_excel(a.villages, sheet_name="Mitanin_aliases", dtype=str, keep_default_na=False)
         except ValueError:
             al = pd.DataFrame(columns=["block", "mitanin_hindi", "village_id"])
         cur.execute("select id::text, shc_id::text from villages")
         shc_of = dict(cur.fetchall())
+        scoped = {}  # (block, hindi, shc hindi) -> candidates; applies only to Mitanins of that SHC
         for r in al.itertuples():
+            blk = vb(r.block)
+            shc_h = norm_hi(getattr(r, "shc_hindi", "") or "")
+            vid = getattr(r, "village_id", "") or ""
+            tgt = getattr(r, "target_hindi", "") or ""
+            if vid:
+                targets = [(vid, shc_of.get(vid))]
+            else:
+                tkey = norm_hi(tgt)
+                targets = vmap.get((blk, tkey)) or vmap.get((blk, strip_suffix(tkey))) or []
             for key in {norm_hi(r.mitanin_hindi), strip_suffix(norm_hi(r.mitanin_hindi))}:
-                vmap.setdefault((vb(r.block), key), []).append((r.village_id, shc_of.get(r.village_id)))
+                if shc_h:
+                    scoped[(blk, key, shc_h)] = targets
+                else:
+                    vmap.setdefault((blk, key), []).extend(targets)
         log(f"    aliases loaded: {len(al)}")
+
+        try:  # what to do with Mitanins whose list has no SHC and no village
+            rules_df = pd.read_excel(a.villages, sheet_name="Blank_location_rules", dtype=str, keep_default_na=False)
+        except ValueError:
+            rules_df = pd.DataFrame(columns=["block", "action", "village_hindi", "note"])
+        rules = {r.block: r for r in rules_df.itertuples()}
 
         out = []
         for r in mit.itertuples():
             shc_txt, vil_txt = sv(r.shc), sv(r.village)
             shc_id = village_id = None
             status, note = "unresolved", []
-            if shc_txt and shc_txt != "-":
-                shc_id = shc_lookup.get((r.block, norm_hi(SHC_PREFIX.sub("", shc_txt))))
-                if not shc_id:
-                    note.append("SHC name not in mapping")
+            shc_key = norm_hi(SHC_PREFIX.sub("", shc_txt)) if shc_txt and shc_txt != "-" else ""
+            blank = (not shc_txt or shc_txt == "-") and (not vil_txt or vil_txt == "-")
+            rule = rules.get(r.block) if blank else None
+            if rule is not None:
+                note.append(rule.note)
+                if rule.action == "village":
+                    rkey = norm_hi(rule.village_hindi)
+                    cands = vmap.get((vb(r.block), rkey)) or []
+                    if len({c[0] for c in cands}) == 1:
+                        village_id = cands[0][0]
+                    else:
+                        note.append("village from the rule not found")
             else:
-                note.append("no SHC in client list")
-            if vil_txt and vil_txt != "-":
-                key = norm_hi(vil_txt)
-                cands = vmap.get((vb(r.block), key)) or vmap.get((vb(r.block), strip_suffix(key))) or []
-                same = [c for c in cands if shc_id and c[1] == shc_id]
-                if len({c[0] for c in same}) == 1:
-                    village_id = same[0][0]
-                elif len({c[0] for c in cands}) == 1:
-                    village_id = cands[0][0]
-                    note.append("village found under a different SHC")
-                elif cands:
-                    note.append("village name ambiguous")
+                if shc_txt and shc_txt != "-":
+                    shc_id = shc_lookup.get((r.block, shc_key))
+                    if not shc_id:
+                        note.append("SHC name not in mapping")
                 else:
-                    note.append("village not found")
-            else:
-                note.append("no village in client list")
+                    note.append("no SHC in client list")
+                if vil_txt and vil_txt != "-":
+                    key = norm_hi(vil_txt)
+                    blk = vb(r.block)
+                    cands = (scoped.get((blk, key, shc_key)) or scoped.get((blk, strip_suffix(key), shc_key))
+                             or vmap.get((blk, key)) or vmap.get((blk, strip_suffix(key))) or [])
+                    same = [c for c in cands if shc_id and c[1] == shc_id]
+                    if len({c[0] for c in same}) == 1:
+                        village_id = same[0][0]
+                    elif len({c[0] for c in cands}) == 1:
+                        village_id = cands[0][0]
+                        note.append("village found under a different SHC")
+                    elif cands:
+                        note.append("village name ambiguous")
+                    else:
+                        note.append("village not found")
+                else:
+                    note.append("no village in client list")
             if shc_id and village_id and "village found under a different SHC" not in note:
                 status = "exact"
-            elif shc_id:
+            elif shc_id or village_id:
                 status = "likely"
             flag = sv(r.note).lower()
             active = not any(w in flag for w in ("death", "no working"))

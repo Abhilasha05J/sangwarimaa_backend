@@ -1,12 +1,14 @@
 Mitanin rows read: 907 (Abhanpur 469, Dharsiwa 438)
 [1] facility names set: 79 facilities
-[2] parent links set: 33  | skipped, waiting for client: ['SHC Guma', 'SHC Manabasti', 'SHC Nakti']
-[3] villages updated: 98, inserted: 0
-    aliases loaded: 4
-[4] mitanin_directory rows written: 907 | by status: {'exact': 772, 'likely': 31, 'unresolved': 104}
+[2] parent links set: 36  | skipped, waiting for client: []
+[3] villages updated: 190, inserted: 0
+    NOT deleted (women are registered there): Mana-Camp (NP)
+[3b] villages deleted: 0
+    aliases loaded: 6
+[4] mitanin_directory rows written: 907 | by status: {'exact': 800, 'likely': 61, 'unresolved': 46}
     inactive: 2
-[5] review file: 137 rows -> seed_reports/mitanin_review.csv
+[5] review file: 109 rows -> seed_reports/mitanin_review.csv
     SHCs in the two blocks still without a PHC/CHC parent: 0
-    villages still without an SHC: 2
+    villages still without an SHC: 0
 
 COMMITTED.

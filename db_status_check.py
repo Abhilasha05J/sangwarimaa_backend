@@ -188,7 +188,19 @@ for t in ("beneficiaries", "beneficiary"):
                 n = q(f'select count(*) from {t} where {col} is not null')[0][0]
                 log(f"  {col} populated: {n}")
         break
-
+log("\n=== mitanin_directory (client's ASHA/Mitanin list) ===")
+if exists("mitanin_directory"):
+    total = q("select count(*) from mitanin_directory")[0][0]
+    log(f"  total: {total}")
+    for col in ("match_status", "block", "is_active"):
+        breakdown("mitanin_directory", col)
+    null_count("mitanin_directory", "shc_id")
+    null_count("mitanin_directory", "village_id")
+    linked = q("select count(*) from mitanin_directory where field_worker_id is not null")[0][0]
+    log(f"  linked to an app account: {linked}")
+    urban = q("select count(*) from mitanin_directory where note like 'Urban Mitanin%'")[0][0]
+    log(f"  urban Mitanins: {urban}")
+    
 with open(f"{OUT}/report.txt", "w", encoding="utf-8") as f:
     f.write("\n".join(lines))
 log(f"\nDone. Files in ./{OUT}/ (send report.txt and the CSVs back to compare with the ASHA mapping).")
