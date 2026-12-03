@@ -147,6 +147,7 @@ class WomenProfileUpdate(BaseModel):
     village: Optional[str] = None
     block: Optional[str] = None
     district: Optional[str] = None
+    village_id: Optional[UUID] = None
     lmp: Optional[date] = None
     blood_group: Optional[str] = Field(None, pattern=r"^(A|B|AB|O)[+-]$")
     preferred_language: Optional[str] = Field(None, pattern=r"^(hi|en)$")

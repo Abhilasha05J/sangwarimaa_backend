@@ -455,6 +455,7 @@ async def get_profile(
     "village": b.village,
     "block": b.block,
     "district": b.district,
+    "village_id": str(b.village_id) if b.village_id else None,
     "lmp": b.lmp.isoformat() if b.lmp else None,
     "edd": (b.lmp + timedelta(days=280)).isoformat() if b.lmp else None,
     "blood_group": b.blood_group,
@@ -477,6 +478,27 @@ async def get_profile(
         "pregnancy": pregnancy,
     })
 
+# @router.patch("/profile", summary="Update profile details")
+# async def update_profile(
+#     payload: WomenProfileUpdate,
+#     user: User = Depends(get_current_woman),
+#     db: AsyncSession = Depends(get_db),
+# ):
+#     b = await get_beneficiary_or_404(user, db)
+#     update_data = payload.model_dump(exclude_unset=True)
+
+#     # FCM token goes on User; everything else on Beneficiary
+#     if "fcm_token" in update_data:
+#         user.fcm_token = update_data.pop("fcm_token")
+#     if "preferred_language" in update_data:
+#         user.preferred_language = update_data["preferred_language"]  # type: ignore
+
+#     for field, value in update_data.items():
+#         setattr(b, field, value)
+
+#     await db.commit()
+#     await db.refresh(b)
+#     return success_envelope({"message": "Profile updated", "profile": BeneficiaryOut.model_validate(b).model_dump()})
 @router.patch("/profile", summary="Update profile details")
 async def update_profile(
     payload: WomenProfileUpdate,
@@ -492,13 +514,42 @@ async def update_profile(
     if "preferred_language" in update_data:
         user.preferred_language = update_data["preferred_language"]  # type: ignore
 
+    village_changed = False
+    if "village_id" in update_data:
+        new_vid = update_data.pop("village_id")
+        if new_vid is None:
+            # "My village is not listed": unlink. Typed village/block/district
+            # stay in update_data and are saved as free text, same as registration.
+            village_changed = b.village_id is not None
+            b.village_id = None
+            b.phc = None
+        else:
+            vd = await resolve_village(new_vid, db)
+            if vd is None:
+                raise NotFoundException("village_id not found or not yet linked to a health facility")
+            village_changed = new_vid != b.village_id
+            b.village_id = new_vid
+            # DB-resolved names win over anything the client sent
+            b.village, b.phc, b.block, b.district = vd["village"], vd["phc"], vd["block"], vd["district"]
+            for k in ("village", "phc", "block", "district"):
+                update_data.pop(k, None)
+    elif b.village_id is not None:
+        # A linked village changes only through village_id, so text and id can't drift apart
+        for k in ("village", "block", "district"):
+            update_data.pop(k, None)
+
     for field, value in update_data.items():
         setattr(b, field, value)
 
     await db.commit()
     await db.refresh(b)
-    return success_envelope({"message": "Profile updated", "profile": BeneficiaryOut.model_validate(b).model_dump()})
 
+    out = {"message": "Profile updated", "profile": BeneficiaryOut.model_validate(b).model_dump(),
+           "village_changed": village_changed}
+    if village_changed:
+        lang = user.preferred_language.value if user.preferred_language else "hi"
+        out["asha_review_needed"] = (await current_asha(b, lang, db))["needs_review"]
+    return success_envelope(out)
 
 # ── Pregnancy ──────────────────────────────────────────────────────────────────
 

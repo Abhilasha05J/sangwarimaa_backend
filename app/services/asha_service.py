@@ -360,16 +360,38 @@ async def select_care_team(b: Beneficiary, primary_id: Optional[UUID], backup_id
             BeneficiaryBackupAsha.beneficiary_id == b.id, BeneficiaryBackupAsha.mitanin_id == primary_id))
         await db.commit()
 
+async def _area(b: Beneficiary, db: AsyncSession):
+    """(village_id, shc_id) for her CURRENT address."""
+    shc_id = None
+    if b.village_id:
+        shc_id = (await db.execute(select(Village.shc_id).where(Village.id == b.village_id))).scalar_one_or_none()
+    return b.village_id, shc_id
+
+
+def _serves(m: MitaninDirectory, village_id, shc_id) -> bool:
+    """Does this directory ASHA work in her current village or under her current SHC?
+    When either side has no location data we can't tell, so don't nag her to review."""
+    if not village_id and not shc_id:        # she has no linked village ("not listed")
+        return True
+    if m.village_id is None and m.shc_id is None:   # directory row never matched to a village/SHC
+        return True
+    if village_id and m.village_id == village_id:
+        return True
+    return bool(shc_id) and m.shc_id == shc_id
 
 async def current_asha(b: Beneficiary, lang: str, db: AsyncSession) -> dict:
     """
-    {"selected", "source", "primary", "backups": [...], "asha"}   ("asha" = primary, kept for older clients)
+    {"selected", "source", "primary", "backups": [...], "asha", "needs_review"}
+    Each directory ASHA carries `serves_current_village` so the app can show
+    "previous ASHA (not in your new village)" next to the new village's options.
     """
+    village_id, shc_id = await _area(b, db)
     primary, source = None, None
     if b.mitanin_id:
         row = (await db.execute(_base().where(MitaninDirectory.id == b.mitanin_id))).first()
         if row:
             primary, source = _out(row, lang, full_mobile=True, is_primary=True), "directory"
+            primary["serves_current_village"] = _serves(row[0], village_id, shc_id)
     if primary is None:
         contact = await asha_contact_for(b, db)
         if contact:
@@ -380,13 +402,47 @@ async def current_asha(b: Beneficiary, lang: str, db: AsyncSession) -> dict:
         .where(BeneficiaryBackupAsha.beneficiary_id == b.id)
         .order_by(BeneficiaryBackupAsha.position)
     )).all()
+    backups = [
+        {**_out(r, lang, full_mobile=True, is_primary=False),
+         "serves_current_village": _serves(r[0], village_id, shc_id)}
+        for r in rows
+    ]
+    people = ([primary] if primary else []) + backups
     return {
         "selected": primary is not None,
         "source": source,
         "primary": primary,
-        "backups": [_out(r, lang, full_mobile=True, is_primary=False) for r in rows],
+        "backups": backups,
         "asha": primary,
+        "needs_review": any(p.get("serves_current_village") is False for p in people),
     }
+
+# async def current_asha(b: Beneficiary, lang: str, db: AsyncSession) -> dict:
+#     """
+#     {"selected", "source", "primary", "backups": [...], "asha"}   ("asha" = primary, kept for older clients)
+#     """
+#     primary, source = None, None
+#     if b.mitanin_id:
+#         row = (await db.execute(_base().where(MitaninDirectory.id == b.mitanin_id))).first()
+#         if row:
+#             primary, source = _out(row, lang, full_mobile=True, is_primary=True), "directory"
+#     if primary is None:
+#         contact = await asha_contact_for(b, db)
+#         if contact:
+#             primary = {"id": contact["mitanin_id"], "name": contact["name"], "mobile": contact["mobile"], "is_primary": True}
+#             source = contact["source"]
+#     rows = (await db.execute(
+#         _base().join(BeneficiaryBackupAsha, BeneficiaryBackupAsha.mitanin_id == MitaninDirectory.id)
+#         .where(BeneficiaryBackupAsha.beneficiary_id == b.id)
+#         .order_by(BeneficiaryBackupAsha.position)
+#     )).all()
+#     return {
+#         "selected": primary is not None,
+#         "source": source,
+#         "primary": primary,
+#         "backups": [_out(r, lang, full_mobile=True, is_primary=False) for r in rows],
+#         "asha": primary,
+#     }
 
 
 async def search_villages_bilingual(q: str, block: Optional[str], lang: str, limit: int, db: AsyncSession) -> list:
