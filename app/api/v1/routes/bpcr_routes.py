@@ -37,7 +37,7 @@ from app.schemas.women import (
 )
 from app.services.bpcr_service import (
     compute_score, facility_out, get_answers, get_asha_contact, get_catchment,
-    get_selected_facilities, is_selectable, sba_for_selected, search_facilities, BPCR_FACILITY_TYPES, get_catchment, 
+    get_selected_facilities, is_selectable, sba_for_selected, search_facilities, BPCR_FACILITY_TYPES, get_catchment, nearby_facility_out
 )
 
 router = APIRouter(prefix="/women/bpcr", tags=["BPCR"])
