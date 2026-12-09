@@ -14,7 +14,7 @@ from fastapi import FastAPI,Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.exceptions import AppException, app_exception_handler, generic_exception_handler
-from app.api.v1.routes import auth, women, asha, admin
+from app.api.v1.routes import auth, women, asha, admin, bpcr_routes
 from fastapi.security import HTTPBearer
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
@@ -120,6 +120,7 @@ app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(women.router, prefix=settings.API_V1_PREFIX)
 app.include_router(asha.router, prefix=settings.API_V1_PREFIX) 
 app.include_router(admin.router, prefix=settings.API_V1_PREFIX)
+app.include_router(bpcr_routes.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/", tags=["Health"])

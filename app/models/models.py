@@ -210,6 +210,7 @@ class BPCRBloodDonor(Base):
     relation = Column(Text)
     address = Column(Text)
     phone = Column(Text, nullable=False)
+    donor_agreed = Column(Text, nullable=False, default="not_confirmed", server_default="not_confirmed")
     created_at = Column(DateTime(timezone=True), default=now_utc)
 
 class Alert(Base):
