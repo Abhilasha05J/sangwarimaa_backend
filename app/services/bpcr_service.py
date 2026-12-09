@@ -217,3 +217,9 @@ async def compute_score(b: Beneficiary, db: AsyncSession) -> dict:
         "delivery_bag": delivery_bag_done(answers.get("delivery_bag")),
     }
     return build_result(flags)
+
+
+def nearby_facility_out(f: HealthFacility, distance_km: float, selected_ids: set, catchment_ids: set) -> dict:
+    out = facility_out(f, selected_ids, catchment_ids)
+    out.update({"latitude": f.geo_lat, "longitude": f.geo_lng, "distance_km": round(distance_km, 1)})
+    return out
