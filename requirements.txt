@@ -16,7 +16,7 @@ redis==5.1.1 #Connect Fast Api with redis for local storage
 # Auth & Security
 python-jose[cryptography]==3.3.0 #create and verify jwt tokens
 passlib==1.7.4
-bcrypt==4.0.1 #password hashing
+bcrypt==4.0.1  #password hashing
 pydantic==2.9.2 #data validation
 pydantic-settings==2.5.2 #read env variables
 
