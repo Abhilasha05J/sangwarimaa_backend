@@ -680,66 +680,6 @@ async def respond_bpcr(
         "alert_id": triggered_alert,
     })
 
-
-# ── Facilities ──────────────────────────────────────────────────────────────
-
-
-
-
-@router.get("/bpcr/facilities/nearest", summary="Nearest facilities to her GPS position or her village")
-async def nearest_facilities_route(
-    source: Literal["gps", "village"] = Query("village"),
-    lat: Optional[float] = Query(None, ge=-90, le=90),
-    lng: Optional[float] = Query(None, ge=-180, le=180),
-    limit: int = Query(4, ge=1, le=10),   # max cards: one per type
-    types: str = Query("CHC,PHC,SHC,SDH", max_length=40),   # all four levels by default
-    user: User = Depends(get_current_woman),
-    db: AsyncSession = Depends(get_db),
-):
-    if source == "gps" and (lat is None or lng is None):
-        raise ValidationException("lat and lng are required when source=gps")
-    b = await get_beneficiary_or_404(user, db)
-
-    wanted = [t for t in (x.strip().upper() for x in types.split(",")) if t in BPCR_FACILITY_TYPES] \
-        or list(BPCR_FACILITY_TYPES)
-
-    origin, reason = await resolve_origin(b, source, lat, lng, db)
-    if origin is None:
-        return success_envelope({"origin": None, "reason": reason, "facilities": []})
-
-    near = await nearest_facilities(origin["latitude"], origin["longitude"], limit, wanted, db)
-    selected_ids = {f.id for f in await get_selected_facilities(b.id, db)}
-    catchment_ids = {f.id for f in await get_catchment(b, db)}
-    return success_envelope({
-        "origin": origin,
-        "reason": None if near else "no_located_facilities",
-        "facilities": [nearby_facility_out(f, d, selected_ids, catchment_ids) for f, d in near],
-    })
-
-@router.get("/bpcr/facilities/{facility_id}/route", summary="Road route from her origin to one facility")
-async def facility_route(
-    facility_id: UUID,
-    source: Literal["gps", "village"] = Query("village"),
-    lat: Optional[float] = Query(None, ge=-90, le=90),
-    lng: Optional[float] = Query(None, ge=-180, le=180),
-    user: User = Depends(get_current_woman),
-    db: AsyncSession = Depends(get_db),
-):
-    if source == "gps" and (lat is None or lng is None):
-        raise ValidationException("lat and lng are required when source=gps")
-    b = await get_beneficiary_or_404(user, db)
-    f = (await db.execute(select(HealthFacility).where(HealthFacility.id == facility_id))).scalar_one_or_none()
-    if not f or f.geo_lat is None or f.geo_lng is None or not is_selectable(f):
-        raise NotFoundException("Facility")
-    origin, reason = await resolve_origin(b, source, lat, lng, db)
-    if origin is None:
-        return success_envelope({"available": False, "reason": reason})
-    route = await fetch_route(origin["latitude"], origin["longitude"], f.geo_lat, f.geo_lng)
-    if route is None:
-        return success_envelope({"available": False, "reason": "route_unavailable"})
-    return success_envelope({"available": True, **route})
-
-
 # ── ANC Services ───────────────────────────────────────────────────────────────
 @router.get("/anc-services", summary="Full ANC Services screen data")
 async def get_anc_services(

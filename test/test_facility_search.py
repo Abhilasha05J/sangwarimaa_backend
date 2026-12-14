@@ -30,11 +30,13 @@ for q, want in cases:
     print(("OK  " if ok else "FAIL"), repr(q), "->", got)
 
 # False positives: these must NOT match anything
-for q in ["xyz", "hospital", "zzzzzz", "रायपुर", "ab"]:
+for q in ["xyz", "hospital", "zzzzzz", "रायपुर", "q"]:
     got = names(q)
     ok = got == []
     bad += (not ok)
     print(("OK  " if ok else "FAIL"), "no-match", repr(q), "->", got)
+# Typing only the start of a name is a match on purpose
+assert "CHC Abhanpur" in names("ab") and "SHC Kharora" in names("kha")
 # Ranking: exact first
 assert names("dharsiwa")[0] in ("SHC Dharsiwa", "PHC Dharsiwa")
 assert names("abhanpur")[0] == "CHC Abhanpur"

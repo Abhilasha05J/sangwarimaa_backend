@@ -1,18 +1,18 @@
 """app/services/bpcr_service.py — BPCR data helpers (facilities, SBA staff, score inputs)."""
-import math
 from uuid import UUID
+import math
 
-from sqlalchemy import desc, func, literal_column, select
+from sqlalchemy import desc, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import (
     ANCVisit, Beneficiary, BPCRAnswer, BPCRBloodDonor, BPCRSelectedFacility,
-    HealthFacility, HealthWorker, PregnancyRegistration,
+    FieldWorker, HealthFacility, HealthWorker, PregnancyRegistration, User,
     Village, WorkerStatus,
 )
 from app.schemas.women import ANC_VISIT_TEMPLATE
-from app.services.asha_service import asha_contact_for
 from app.services.facility_search import rank_facilities
+from app.services.asha_service import asha_contact_for
 from app.services.bpcr_rules import (
     birth_companion_done, build_result, delivery_bag_done, financial_done,
     transport_options_complete,
@@ -97,7 +97,7 @@ async def _children(parent_ids: list, db: AsyncSession) -> list:
 
 
 async def get_asha_contact(b: Beneficiary, db: AsyncSession):
-    """Her ASHA: the directory ASHA she picked, or an app-account ASHA."""
+    """Her ASHA: the directory ASHA she picked, or an app-account ASHA. Same shape as before."""
     c = await asha_contact_for(b, db)
     return {"name": c["name"], "mobile": c["mobile"]} if c else None
 
