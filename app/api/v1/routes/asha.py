@@ -192,63 +192,6 @@ async def build_beneficiary_list_item(b: Beneficiary, db: AsyncSession) -> dict:
         "pending_alerts": pending_alerts,
     }
 
-
-# ── Registration ───────────────────────────────────────────────────────────────
-
-@router.post("/register", summary="Register as ASHA or ANM worker")
-async def register_asha(
-    payload: ASHARegisterRequest,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Called after OTP verification when is_new_user=True for ASHA/ANM role.
-    Admin must have set the user role to 'asha' or 'anm' beforehand,
-    OR pass worker_role here and it will be set automatically.
-    """
-    # Check not already registered
-    existing = await db.execute(
-        select(FieldWorker).where(FieldWorker.user_id == user.id)
-    )
-    if existing.scalar_one_or_none():
-        raise ConflictException("Worker profile already registered.")
-
-    # Check unique_id not taken
-    uid_check = await db.execute(
-        select(FieldWorker).where(FieldWorker.unique_id == payload.unique_id)
-    )
-    if uid_check.scalar_one_or_none():
-        raise ConflictException(f"Worker ID '{payload.unique_id}' is already registered.")
-
-    # Update user role and name
-    user.name = payload.name
-    user.role = UserRole.asha if payload.worker_role == "asha" else UserRole.anm
-    user.preferred_language = payload.preferred_language  # type: ignore
-
-    worker = FieldWorker(
-        user_id=user.id,
-        worker_role=payload.worker_role,
-        unique_id=payload.unique_id,
-        subcentre=payload.subcentre,
-        village=payload.village,
-        block=payload.block,
-        district=payload.district,
-        latitude=payload.latitude,
-        longitude=payload.longitude,
-    )
-    db.add(worker)
-    await db.commit()
-    await db.refresh(worker)
-
-    return success_envelope({
-        "message": "Registration successful",
-        "worker_id": str(worker.id),
-        "worker_role": payload.worker_role,
-        "block": payload.block,
-        "district": payload.district,
-    })
-
-
 # ── Profile ────────────────────────────────────────────────────────────────────
 
 @router.get("/profile", summary="Get ASHA/ANM profile with stats", operation_id="get_asha_profile")

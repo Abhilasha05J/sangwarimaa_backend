@@ -29,7 +29,7 @@ from app.core.exceptions import (
     success_envelope,
     ConflictException,
 )
-from app.models.models import User, OTPToken, UserRole, LangPref
+from app.models.models import User, OTPToken, UserRole, LangPref, MitaninDirectory, Beneficiary
 from app.schemas.women import (
     SendOTPRequest,
     VerifyOTPRequest,
@@ -120,14 +120,24 @@ async def verify_otp(payload: VerifyOTPRequest, db: AsyncSession = Depends(get_d
     await db.commit()
 
     # Get or create user
-    user_result = await db.execute(select(User).where(User.mobile == payload.mobile))
-    user = user_result.scalar_one_or_none()
+    user = (await db.execute(select(User).where(User.mobile == payload.mobile))).scalar_one_or_none()
+    mitanin = (await db.execute(select(MitaninDirectory).where(
+        MitaninDirectory.mobile == payload.mobile, MitaninDirectory.is_active.is_(True)
+    ))).scalar_one_or_none()
     is_new_user = user is None
 
     if is_new_user:
-        user = User(mobile=payload.mobile, role=UserRole.pregnant_woman)
+        user = User(mobile=payload.mobile,
+                    role=UserRole.asha if mitanin else UserRole.pregnant_woman,
+                    name=mitanin.name if mitanin else None)
         db.add(user)
         await db.flush()
+    elif mitanin and user.role == UserRole.pregnant_woman:
+        # A Mitanin who logged in before this change and never registered as a woman
+        registered = (await db.execute(
+            select(Beneficiary.id).where(Beneficiary.user_id == user.id))).scalar_one_or_none()
+        if not registered:
+            user.role = UserRole.asha
 
     user.last_login_at = datetime.now(timezone.utc)
     await db.commit()

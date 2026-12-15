@@ -300,7 +300,7 @@ class BloodDonorCreate(BaseModel):
     address: Optional[str] = Field(default=None, max_length=200)
     phone: str
     donor_agreed: Literal["yes", "no", "not_confirmed"] = "not_confirmed"
-    donor_agreed: Literal["yes", "no", "not_confirmed"] = "not_confirmed"
+  
 
     @field_validator("blood_group")
     @classmethod

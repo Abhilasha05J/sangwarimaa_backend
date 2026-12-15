@@ -70,7 +70,7 @@ from app.models.models import (
     Appointment, Reminder, Alert, AlertType, RiskLevel,
     EducationalContent, ChatbotConversation,FAQ,
     PregnancyRegistration, MedicineTracker, Immunization, UltrasoundScan,MedicineIntakeLog, MaternalNutrition,
-    Village, HealthFacility, BPCRAnswer, BPCRBloodDonor, BPCRSelectedFacility, MitaninDirectory
+    Village, HealthFacility,
 )
 from app.schemas.women import (
     WomenRegisterRequest,
@@ -80,8 +80,6 @@ from app.schemas.women import (
     BPCRRespondRequest,
     BPCRSummary,
     BPCR_COMPONENTS,
-    BPCR_ANSWER_COMPONENTS, BloodDonorCreate, BPCRAnswersRequest, FacilitySelectionRequest,
-    ANCServicesResponse,
     ANCVisitOut,
     AppointmentCreate,
     AppointmentOut,
@@ -101,10 +99,7 @@ from app.schemas.women import (
 from app.api.v1.dependencies import get_current_woman, get_current_user
 from app.services.notification_service import send_fcm_push, send_alert_to_asha
 from app.services.chatbot_service import get_ai_reply
-from app.services.bpcr_service import (
-    BPCR_FACILITY_TYPES,compute_score, facility_out, get_answers, get_asha_contact, get_catchment,
-    get_selected_facilities, is_selectable, nearby_facility_out,  nearest_facilities, resolve_origin, sba_for_selected, search_facilities,
-)
+
 from app.services.asha_service import (
     asha_options, select_asha, asha_contact_for, current_asha, search_villages_bilingual, select_care_team,
 )
