@@ -14,7 +14,7 @@ from fastapi import FastAPI,Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.exceptions import AppException, app_exception_handler, generic_exception_handler
-from app.api.v1.routes import auth, women, asha, admin, bpcr_routes, asha_activation
+from app.api.v1.routes import auth, women, asha, admin, bpcr_routes, bpcr_assessment_routes, asha_activation
 from fastapi.security import HTTPBearer
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
@@ -118,9 +118,10 @@ app.add_exception_handler(Exception, generic_exception_handler)
 # ── Routers ───────────────────────────────────────────────────────────────────
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(women.router, prefix=settings.API_V1_PREFIX)
+app.include_router(bpcr_routes.router, prefix=settings.API_V1_PREFIX)
+app.include_router(bpcr_assessment_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(asha.router, prefix=settings.API_V1_PREFIX) 
 app.include_router(admin.router, prefix=settings.API_V1_PREFIX)
-app.include_router(bpcr_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(asha_activation.router, prefix=settings.API_V1_PREFIX)
 
 

@@ -178,6 +178,27 @@ class BPCRAssessment(Base):
 
     beneficiary = relationship("Beneficiary", back_populates="bpcr_assessments")
 
+
+class BPCRAssessmentRecord(Base):
+            __tablename__ = "bpcr_assessment_records"
+            id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+            beneficiary_id = Column(UUID(as_uuid=True), ForeignKey("beneficiaries.id", ondelete="CASCADE"), nullable=False, index=True)
+            timepoint = Column(Text, nullable=False)
+            status = Column(Text, nullable=False, default="in_progress")
+            gestational_week = Column(SmallInteger)
+            in_ideal_window = Column(Boolean, nullable=False, default=False)
+            knowledge = Column(JSONB, nullable=False, default=dict)
+            indicators = Column(JSONB, nullable=False, default=dict)
+            answers_snapshot = Column(JSONB, nullable=False, default=dict)
+            answered = Column(SmallInteger)
+            fulfilled = Column(SmallInteger)
+            is_complete = Column(Boolean, nullable=False, default=False)
+            score = Column(SmallInteger)
+            started_at = Column(DateTime(timezone=True), default=now_utc)
+            completed_at = Column(DateTime(timezone=True))
+            updated_at = Column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+            __table_args__ = (UniqueConstraint("beneficiary_id", "timepoint", name="uq_bpcr_record_timepoint"),)
+
 class BPCRSelectedFacility(Base):
     __tablename__ = "bpcr_selected_facilities"
 
@@ -266,6 +287,10 @@ class PregnancyRegistration(Base):
     rch_id_generated = Column(Boolean, default=False)
     mcp_card_received = Column(Boolean, default=False)
     mcp_card_received_date = Column(Date)
+    first_anc_timing = Column(Text)
+    anc_visits_count = Column(SmallInteger)
+    anc_visits_dont_remember = Column(Boolean, nullable=False, default=False)
+    anc_verified_from_card = Column(Boolean)
     created_at = Column(DateTime(timezone=True), default=now_utc)
     updated_at = Column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 

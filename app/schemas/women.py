@@ -518,6 +518,8 @@ class AncServicesBatchUpdateRequest(BaseModel):
     registration_fields: dict[str, bool] = Field(default_factory=dict)
     nutrition_fields: dict[str, bool] = Field(default_factory=dict)
     checklist_items: list[ChecklistBatchItem] = Field(default_factory=list)
+    registration_details: dict = Field(default_factory=dict)
+
 # ── Appointments ──────────────────────────────────────────────────────────────
 
 class AppointmentCreate(BaseModel):

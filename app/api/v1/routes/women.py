@@ -99,6 +99,8 @@ from app.schemas.women import (
 from app.api.v1.dependencies import get_current_woman, get_current_user
 from app.services.notification_service import send_fcm_push, send_alert_to_asha
 from app.services.chatbot_service import get_ai_reply
+from app.services.anc_registration_details import apply_registration_details
+from app.services.bpcr_assessment_service import latest_bpcr_summary
 
 from app.services.asha_service import (
     asha_options, select_asha, asha_contact_for, current_asha, search_villages_bilingual, select_care_team,
@@ -740,18 +742,8 @@ async def get_anc_services(
             "visit_date": visit.visit_date.isoformat() if visit else None,
         })
 
-    # ── BPCR percentage (for the header card) ──
-    bpcr_result = await db.execute(
-        select(BPCRAssessment)
-        .where(BPCRAssessment.beneficiary_id == b.id)
-        .order_by(desc(BPCRAssessment.assessed_at))
-    )
-    seen_bpcr: dict[str, BPCRAssessment] = {}
-    for a in bpcr_result.scalars().all():
-        if a.component not in seen_bpcr:
-            seen_bpcr[a.component] = a
-    bpcr_score_percent = round(sum(a.score or 0 for a in seen_bpcr.values()) / 10 * 100, 0) if seen_bpcr else None
-
+    bpcr_score_percent = (await latest_bpcr_summary(b.id, db))["score_percent"]
+    
     reg = await get_or_create_registration(b.id, db)
     nutrition = await get_or_create_maternal_nutrition(b.id, db)
     trackers = await get_or_create_medicine_trackers(b.id, db)
@@ -779,6 +771,10 @@ async def get_anc_services(
             "rch_id": reg.rch_id,
             "mcp_card_received": reg.mcp_card_received,
             "asha_assigned": b.asha_id is not None or b.mitanin_id is not None,
+            "first_anc_timing": reg.first_anc_timing,
+            "anc_visits_count": reg.anc_visits_count,
+            "anc_visits_dont_remember": bool(reg.anc_visits_dont_remember),
+            "anc_verified_from_card": reg.anc_verified_from_card,
         },
          "maternal_nutrition": {
             "nutrition_counselling_received": nutrition.nutrition_counselling_received,
@@ -1104,6 +1100,10 @@ async def batch_update_anc_services(
             if field == "is_registered" and checked and not reg.registered_date:
                 reg.registered_date = date.today()
 
+    if payload.registration_details:
+            reg = await get_or_create_registration(b.id, db)
+            apply_registration_details(reg, payload.registration_details)
+            
     if payload.nutrition_fields:
         nutrition = await get_or_create_maternal_nutrition(b.id, db)
         for field, checked in payload.nutrition_fields.items():
@@ -1851,18 +1851,8 @@ async def get_health_dashboard(
     last_visit = visits[0] if visits else None
  
     # BPCR score
-    bpcr_result = await db.execute(
-        select(BPCRAssessment)
-        .where(BPCRAssessment.beneficiary_id == b.id)
-        .order_by(desc(BPCRAssessment.assessed_at))
-    )
-    assessments = bpcr_result.scalars().all()
-    seen = {}
-    for a in assessments:
-        if a.component not in seen:
-            seen[a.component] = a
-    bpcr_score = sum(a.score or 0 for a in seen.values()) if seen else None
- 
+    bpcr_score = (await latest_bpcr_summary(b.id, db))["fulfilled"]   # 0-10, same scale as before
+
     # Alerts
     alert_result = await db.execute(
         select(Alert)
@@ -1907,14 +1897,14 @@ async def get_health_dashboard(
         "bpcr": {
             "score": bpcr_score,
             "max_score": 10,
-            "completed_components": len(seen),
+            "completed_components": 10 if bpcr_score is not None else 0, 
             "risk": "Green" if bpcr_score and bpcr_score >= 8 else ("Yellow" if bpcr_score and bpcr_score >= 5 else "Red") if bpcr_score is not None else "Not assessed",
         },
         "health_flags": flags,
         "active_alerts": len(active_alerts),
         "reminders": {
             "anc_reminder": f"ANC visit due on {next_due.isoformat()}" if next_due else None,
-            "bpcr_pending": 10 - len(seen) if len(seen) < 10 else 0,
+            "bpcr_pending": 0 if bpcr_score is not None else 10,
         },
     })
  
