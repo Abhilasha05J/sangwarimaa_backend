@@ -1415,7 +1415,7 @@ async def report_danger_sign(
     await db.refresh(alert)
 
     # Notify ASHA via FCM
-    await send_alert_to_asha(alert=alert, beneficiary=b, db=db)
+    sent = await notify_care_team(alert=alert, beneficiary=b, db=db)
 
     return success_envelope({
         "alert_id": str(alert.id),
@@ -1451,16 +1451,13 @@ async def emergency_sos(
     await db.commit()
     await db.refresh(alert)
 
-    # Notify ASHA + admins
+    sent = 0
     if payload.notify_asha:
-        await send_alert_to_asha(alert=alert, beneficiary=b, db=db)
-
+        sent = await notify_care_team(alert=alert, beneficiary=b, db=db)
     asha = await asha_contact_for(b, db)
     asha_name = asha["name"] if asha else None
     asha_mobile = asha["mobile"] if asha else None
-
-    # A push only reaches ASHAs who have a real app account (asha_id).
-    asha_notified = bool(payload.notify_asha and b.asha_id is not None)
+    asha_notified = sent > 0
 
     return success_envelope(EmergencyResponse(
         alert_id=alert.id,

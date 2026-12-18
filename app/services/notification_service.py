@@ -7,10 +7,9 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.firebase_app import get_firebase_app
-from app.models.models import Alert, Beneficiary, User, FieldWorker
+from app.models.models import Alert, Beneficiary, User, FieldWorker, BeneficiaryBackupAsha, MitaninDirectory
 
 get_firebase_app()  # ensures app is initialized before first send
-
 
 async def send_fcm_push(
     fcm_token: str,
@@ -54,7 +53,6 @@ async def send_fcm_push(
         print(f"FCM push failed: {e}")
         return False
 
-
 async def send_alert_to_asha(alert: Alert, beneficiary: Beneficiary, db: AsyncSession) -> bool:
     """Notify assigned ASHA worker about a new alert via FCM."""
     if not alert.assigned_to:
@@ -91,8 +89,35 @@ async def send_alert_to_asha(alert: Alert, beneficiary: Beneficiary, db: AsyncSe
         user_id=asha_user.id,
     )
 
-
 async def send_admin_broadcast(title: str, body: str, admin_fcm_tokens: list[str]) -> None:
     """Send push to multiple admin devices."""
     for token in admin_fcm_tokens:
         await send_fcm_push(token, title, body)
+
+async def notify_care_team(alert: Alert, beneficiary: Beneficiary, db: AsyncSession) -> int:
+    """Push the alert to her primary ASHA and both backups. Returns how many pushes went out."""
+    ids = list((await db.execute(
+        select(BeneficiaryBackupAsha.mitanin_id).where(BeneficiaryBackupAsha.beneficiary_id == beneficiary.id)
+    )).scalars().all())
+    if beneficiary.mitanin_id:
+        ids.append(beneficiary.mitanin_id)
+    if not ids:
+        return 0
+    users = (await db.execute(
+        select(User).join(FieldWorker, FieldWorker.user_id == User.id)
+        .join(MitaninDirectory, MitaninDirectory.field_worker_id == FieldWorker.id)
+        .where(MitaninDirectory.id.in_(ids), User.fcm_token.is_not(None))
+    )).scalars().all()
+    label = "🔴 Emergency" if alert.severity.value == "red" else "🟡 Attention"
+    sent = 0
+    for u in users:
+        if await send_fcm_push(
+            fcm_token=u.fcm_token,
+            title=f"{label} — {beneficiary.name}",
+            body=f"{beneficiary.village or ''} — contact immediately",
+            data={"alert_id": str(alert.id), "beneficiary_id": str(beneficiary.id),
+                  "type": "danger_sign_alert", "route": "/mitanindashboard"},
+            db=db, user_id=u.id,
+        ):
+            sent += 1
+    return sent
